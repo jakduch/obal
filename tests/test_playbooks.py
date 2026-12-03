@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 import pytest
@@ -22,7 +23,13 @@ def playbook(request):
 
 
 def test_takes_target_argument(playbook):
-    expected = playbook.name not in ('setup', 'cleanup-copr', 'verify-koji-tag')
+    expected = playbook.name not in (
+        'setup',
+        'cleanup-copr',
+        'list-groups',
+        'list-packages',
+        'verify-koji-tag',
+    )
     assert playbook.takes_target_parameter == expected
 
 
@@ -51,7 +58,15 @@ def test_help(playbook, capsys, help_dir):
             expected = expected.replace('optional arguments:', 'options:')
         if sys.version_info >= (3, 13, 0):
             expected = expected.replace('-e EXTRA_VARS,', '-e,')
-        assert expected == captured.out
+        usage, _, details = expected.partition('\n\n')
+        actual_usage = captured.out.splitlines()[0]
+        if '[options]' in actual_usage:
+            # Obsah 1.12 groups optional switches in the synopsis. Their names
+            # and descriptions are still compared in the detailed help below.
+            usage = re.sub(r'(?:\s+\[--?[^\]]+\])+', ' [options]', usage)
+        # Compare the wording and switches without depending on the renderer's
+        # column width or whether it wraps a description onto its own line.
+        assert (usage + '\n' + details).split() == captured.out.split()
     else:
         help_file.write(captured.out)
         raise pytest.skip('Written help text')
